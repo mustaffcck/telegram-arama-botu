@@ -90,3 +90,47 @@ class UserStore:
 
     def close(self) -> None:
         self._db.close()
+
+
+class WorkerStore:
+    """Havuza katılmak isteyen hesaplar ve onay durumları (pending / approved / rejected)."""
+
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+
+    def __init__(self, path: Path | str):
+        self._db = sqlite3.connect(str(path))
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS workers ("
+            " id INTEGER PRIMARY KEY, name TEXT, status TEXT, updated INTEGER)"
+        )
+        self._db.commit()
+
+    def status(self, user_id: int) -> str | None:
+        row = self._db.execute("SELECT status FROM workers WHERE id = ?", (user_id,)).fetchone()
+        return row[0] if row else None
+
+    def name(self, user_id: int) -> str:
+        row = self._db.execute("SELECT name FROM workers WHERE id = ?", (user_id,)).fetchone()
+        return row[0] if row else str(user_id)
+
+    def set(self, user_id: int, name: str, status: str) -> None:
+        self._db.execute(
+            "INSERT INTO workers (id, name, status, updated) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET name = excluded.name, status = excluded.status, "
+            "updated = excluded.updated",
+            (user_id, name, status, int(time.time())),
+        )
+        self._db.commit()
+
+    def _with_status(self, status: str) -> list[tuple[int, str]]:
+        return self._db.execute(
+            "SELECT id, name FROM workers WHERE status = ? ORDER BY updated", (status,)).fetchall()
+
+    def approved(self) -> list[tuple[int, str]]:
+        return self._with_status(self.APPROVED)
+
+    def pending(self) -> list[tuple[int, str]]:
+        return self._with_status(self.PENDING)
+
+    def close(self) -> None:
+        self._db.close()

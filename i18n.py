@@ -75,6 +75,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "Bu komutu tanımıyorum. /help yazarak kullanımı görebilirsin.",
         "private": "🔒 Bu bot şu an herkese açık değil.\nKullanıcı kimliğin: <code>{id}</code>",
         "no_access": "🔒 Bu bot şu an herkese açık değil",
+        "pool_info": "🤝 <b>Arama havuzu</b>\nBu botun aramaları, gönüllülerin bağladığı Telegram hesaplarıyla yapılır. Sen de katılabilirsin:\n1. Projeyi indir: {repo}\n2. <b>run.bat</b>'ı çalıştır ve <b>Havuza katıl</b>'ı seç.\n3. Kendi hesabınla giriş yap; bot sahibi onaylayınca hesabın aramalara katılır.\n\nŞu an çevrimiçi hesap: {online} · Kimliğin: <code>{id}</code>",
         "invalid": "Geçersiz seçim",
         "help": "<b>Nasıl kullanılır?</b>\n\n"
                 "1️⃣ /menu → ne aradığını seç (kanal, grup, mesaj, fotoğraf, video, belge, müzik)\n"
@@ -130,6 +131,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "I don't know this command. Type /help to see how to use me.",
         "private": "🔒 This bot is not public right now.\nYour user ID: <code>{id}</code>",
         "no_access": "🔒 This bot is not public right now",
+        "pool_info": "🤝 <b>Search pool</b>\nThis bot's searches run on Telegram accounts connected by volunteers. You can join too:\n1. Download the project: {repo}\n2. Run <b>run.bat</b> and choose <b>Join the pool</b>.\n3. Log in with your own account; once the bot owner approves, your account joins the searches.\n\nAccounts online now: {online} · Your ID: <code>{id}</code>",
         "invalid": "Invalid choice",
         "help": "<b>How to use</b>\n\n"
                 "1️⃣ /menu → choose what you want (channel, group, message, photo, video, document, music)\n"
@@ -185,6 +187,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "Я не знаю эту команду. Напишите /help.",
         "private": "🔒 Этот бот сейчас не публичный.\nВаш ID: <code>{id}</code>",
         "no_access": "🔒 Этот бот сейчас не публичный",
+        "pool_info": "🤝 <b>Пул поиска</b>\nПоиск в этом боте выполняется через аккаунты Telegram, подключённые добровольцами. Вы тоже можете присоединиться:\n1. Скачайте проект: {repo}\n2. Запустите <b>run.bat</b> и выберите <b>Присоединиться к пулу</b>.\n3. Войдите в свой аккаунт; после одобрения владельцем бота ваш аккаунт начнёт участвовать в поиске.\n\nСейчас онлайн: {online} · Ваш ID: <code>{id}</code>",
         "invalid": "Неверный выбор",
         "help": "<b>Как пользоваться</b>\n\n"
                 "1️⃣ /menu → выберите, что искать (канал, группа, сообщение, фото, видео, документ, музыка)\n"
@@ -239,6 +242,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "لا أعرف هذا الأمر. اكتب /help.",
         "private": "🔒 هذا البوت ليس عامًا حاليًا.\nمعرّفك: <code>{id}</code>",
         "no_access": "🔒 هذا البوت ليس عامًا حاليًا",
+        "pool_info": "🤝 <b>مجموعة البحث</b>\nتتم عمليات البحث في هذا البوت عبر حسابات تيليجرام يربطها متطوعون. يمكنك الانضمام أيضًا:\n1. نزّل المشروع: {repo}\n2. شغّل <b>run.bat</b> واختر <b>الانضمام إلى المجموعة</b>.\n3. سجّل الدخول بحسابك؛ بعد موافقة صاحب البوت يشارك حسابك في عمليات البحث.\n\nالحسابات المتصلة الآن: {online} · معرّفك: <code>{id}</code>",
         "invalid": "اختيار غير صالح",
         "help": "<b>طريقة الاستخدام</b>\n\n"
                 "1️⃣ /menu ← اختر ما تبحث عنه (قناة، مجموعة، رسالة، صورة، فيديو، مستند، موسيقى)\n"
@@ -291,6 +295,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "Diesen Befehl kenne ich nicht. Schreib /help.",
         "private": "🔒 Dieser Bot ist gerade nicht öffentlich.\nDeine ID: <code>{id}</code>",
         "no_access": "🔒 Dieser Bot ist gerade nicht öffentlich",
+        "pool_info": "🤝 <b>Such-Pool</b>\nDie Suchen dieses Bots laufen über Telegram-Konten, die Freiwillige verbinden. Du kannst mitmachen:\n1. Lade das Projekt herunter: {repo}\n2. Starte <b>run.bat</b> und wähle <b>Dem Pool beitreten</b>.\n3. Melde dich mit deinem Konto an; sobald der Bot-Besitzer zustimmt, hilft dein Konto bei den Suchen.\n\nJetzt online: {online} · Deine ID: <code>{id}</code>",
         "invalid": "Ungültige Auswahl",
         "help": "<b>So funktioniert's</b>\n\n"
                 "1️⃣ /menu → wähle, was du suchst (Kanal, Gruppe, Nachricht, Foto, Video, Dokument, Musik)\n"
@@ -344,6 +349,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "unknown_cmd": "No conozco este comando. Escribe /help.",
         "private": "🔒 Este bot no es público ahora.\nTu ID: <code>{id}</code>",
         "no_access": "🔒 Este bot no es público ahora",
+        "pool_info": "🤝 <b>Grupo de búsqueda</b>\nLas búsquedas de este bot se hacen con cuentas de Telegram conectadas por voluntarios. Tú también puedes unirte:\n1. Descarga el proyecto: {repo}\n2. Ejecuta <b>run.bat</b> y elige <b>Unirse al grupo</b>.\n3. Inicia sesión con tu cuenta; cuando el dueño del bot lo apruebe, tu cuenta participará en las búsquedas.\n\nCuentas en línea ahora: {online} · Tu ID: <code>{id}</code>",
         "invalid": "Opción no válida",
         "help": "<b>Cómo se usa</b>\n\n"
                 "1️⃣ /menu → elige qué buscas (canal, grupo, mensaje, foto, vídeo, documento, música)\n"

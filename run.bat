@@ -9,7 +9,7 @@ title Telegram Arama Botu
 
 echo ================================================================
 echo   TELEGRAM ARAMA BOTU
-echo   Bot sadece bu pencere ACIKKEN calisir. Kapatirsan bot durur.
+echo   Bu pencere ACIK KALDIGI SURECE calisir. Kapatirsan durur.
 echo ================================================================
 echo.
 
@@ -41,7 +41,7 @@ echo [3/4] Ayarlar kontrol ediliyor...
 
 rem ---- 4) Bot ----
 echo.
-echo [4/4] Bot baslatiliyor...
+echo [4/4] Baslatiliyor...
 .venv\Scripts\python bot.py
 goto end
 

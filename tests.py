@@ -1,18 +1,22 @@
 """Ağ gerektirmeyen testler:  .venv\\Scripts\\python -m unittest tests"""
 
+import asyncio
 import builtins
 import io
+import json
 import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 import kurulum
+import pool
 
 from bot import menu_keyboard, next_screen, parse_inline, parse_offset
-from config import is_blocked
+from config import detect_mode, is_blocked
 from countries import ALL_COUNTRIES, countries_label, countries_short, languages_for
 from formatting import (
     chat_summary,
@@ -45,7 +49,7 @@ from searcher import (
     query_variants,
     split_kinds,
 )
-from storage import UserSettings, UserStore
+from storage import UserSettings, UserStore, WorkerStore
 
 
 class LanguageTests(unittest.TestCase):
@@ -104,7 +108,7 @@ class I18nTests(unittest.TestCase):
 
     def test_format_placeholders(self):
         # Her çeviri, İngilizcedeki yer tutucularla biçimlenebilmeli.
-        params = dict(lang="x", countries="x", kind="x", example="x", a=1, b=2, n=3, s=4, q="x", id=5, bot="b")
+        params = dict(lang="x", countries="x", kind="x", example="x", a=1, b=2, n=3, s=4, q="x", id=5, bot="b", repo="r", online=1)
         for code in UI_LANGUAGES:
             for key in STRINGS[code]:
                 t(code, key, **params)
@@ -300,23 +304,41 @@ class SetupWizardTests(unittest.TestCase):
         self.assertTrue(kurulum.valid_bot_token(self.TOKEN))
         self.assertFalse(kurulum.valid_bot_token("token"))
 
-    def test_wizard_writes_env(self):
-        # Hatalı girişler tekrar sorulmalı, sonunda .env yazılmalı.
-        answers = iter(["abc", "12345678", "kisa", "0123456789abcdef0123456789abcdef",
-                        "yanlis", self.TOKEN, "", ""])
-        with tempfile.TemporaryDirectory() as d:
-            env = Path(d) / ".env"
-            with mock.patch.object(kurulum, "ENV_FILE", env), \
-                    mock.patch.object(builtins, "input", lambda *_: next(answers)), \
-                    redirect_stdout(io.StringIO()):
+    def _run_wizard(self, answers):
+        answers = iter(answers)
+        d = tempfile.mkdtemp()
+        env = Path(d) / ".env"
+        with mock.patch.object(kurulum, "ENV_FILE", env), \
+                mock.patch.object(builtins, "input", lambda *_: next(answers)), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(kurulum.main(), 0)
+            values = kurulum.read_env(env)
+            # Ayarlar tamamsa ikinci açılışta hiçbir şey sorulmaz.
+            with mock.patch.object(builtins, "input", side_effect=AssertionError("soru sorulmamalı")):
                 self.assertEqual(kurulum.main(), 0)
-                values = kurulum.read_env(env)
-                self.assertEqual(values["API_ID"], "12345678")
-                self.assertEqual(values["BOT_TOKEN"], self.TOKEN)
-                self.assertEqual(values["PUBLIC_MODE"], "1")
-                # Ayarlar tamamsa ikinci açılışta hiçbir şey sorulmaz.
-                with mock.patch.object(builtins, "input", side_effect=AssertionError("soru sorulmamalı")):
-                    self.assertEqual(kurulum.main(), 0)
+        return values
+
+    def test_wizard_pool_mode(self):
+        # Boş Enter → 1) Havuza katıl: yalnızca API bilgileri sorulur, token sorulmaz.
+        values = self._run_wizard(["", "12345678", "0123456789abcdef0123456789abcdef", ""])
+        self.assertEqual(values["MODE"], "havuz")
+        self.assertEqual(values["BOT_USERNAME"], "toplulookBot")
+        self.assertNotIn("BOT_TOKEN", values)
+
+    def test_wizard_bot_mode(self):
+        # Hatalı girişler tekrar sorulmalı, sonunda .env yazılmalı.
+        values = self._run_wizard(["3", "2", "abc", "12345678", "kisa", "0123456789abcdef0123456789abcdef",
+                                   "yanlis", self.TOKEN, "", ""])
+        self.assertEqual(values["MODE"], "bot")
+        self.assertEqual(values["API_ID"], "12345678")
+        self.assertEqual(values["BOT_TOKEN"], self.TOKEN)
+        self.assertEqual(values["PUBLIC_MODE"], "1")
+
+    def test_existing_owner_env_needs_nothing(self):
+        # Eski .env (MODE yok ama BOT_TOKEN var) → bot sahibi modu, soru yok.
+        self.assertEqual(detect_mode({"BOT_TOKEN": "x"}), "bot")
+        self.assertEqual(detect_mode({}), "havuz")
+        self.assertEqual(detect_mode({"MODE": "havuz", "BOT_TOKEN": "x"}), "havuz")
 
     def test_cancel(self):
         with tempfile.TemporaryDirectory() as d:
@@ -325,6 +347,140 @@ class SetupWizardTests(unittest.TestCase):
                     redirect_stdout(io.StringIO()):
                 self.assertEqual(kurulum.main(), 1)
                 self.assertFalse((Path(d) / ".env").exists())
+
+
+class PoolProtocolTests(unittest.TestCase):
+    def test_quick_roundtrip(self):
+        chats = [ChatResult(1, "Kitap", "kitapkanali", CHANNEL, 1200, about="a", language="tr", related=True)]
+        media = [MediaResult(FILE, "Kitap", "https://t.me/kitapkanali/5", "roman.pdf", 100,
+                             datetime(2026, 1, 2, tzinfo=timezone.utc), "kitapkanali")]
+        got_chats, got_media = pool.decode_result("quick", pool.encode_result("quick", (chats, media)))
+        self.assertEqual(got_chats, chats)
+        self.assertEqual(got_media, media)
+
+    def test_search_roundtrip(self):
+        r = SearchResults(chats=[ChatResult(2, "G", "grupadi", GROUP, None)],
+                          media={PHOTO: [MediaResult(PHOTO, "G", "https://t.me/grupadi/9", "", None, None, "grupadi")]},
+                          notes=[("note_busy", {"s": 5})])
+        got = pool.decode_result("search", pool.encode_result("search", r))
+        self.assertEqual(got.chats, r.chats)
+        self.assertEqual(got.media, r.media)
+        self.assertEqual(got.notes, r.notes)
+
+    def test_rejects_bad_results(self):
+        # Havuz hesabından gelen sahte bağlantılar ve bozuk kayıtlar atılır.
+        bad = json.dumps({"v": 1, "chats": [
+            {"id": 1, "title": "x", "username": "javascript:alert", "kind": "channel"},
+            {"id": 2, "title": "ok", "username": "dogrukanal", "kind": "channel"},
+            {"id": 3, "title": "x", "username": "baskakanal", "kind": "hacker"},
+        ], "media": [
+            {"kind": "file", "link": "https://kotu.site/x", "chat_username": "a"},
+            {"kind": "file", "link": "https://t.me/dogrukanal/7", "chat_username": "dogrukanal"},
+        ]}).encode()
+        chats, media = pool.decode_result("quick", bad)
+        self.assertEqual([c.username for c in chats], ["dogrukanal"])
+        self.assertEqual([m.link for m in media], ["https://t.me/dogrukanal/7"])
+        with self.assertRaises(pool.WorkerFailed):
+            pool.decode_result("quick", json.dumps({"v": 99}).encode())
+
+    def test_job_validation(self):
+        op, args = pool.decode_job(pool.encode_job("quick", {"q": "kitap", "kinds": ["channel"], "langs": ["tr"],
+                                                             "full": True}))
+        self.assertEqual((op, args["q"], args["full"]), ("quick", "kitap", True))
+        for bad in ({"q": "", "kinds": ["channel"], "langs": None},
+                    {"q": "x", "kinds": ["virus"], "langs": None}):
+            with self.assertRaises(ValueError):
+                pool.decode_job(pool.encode_job("quick", bad))
+        with self.assertRaises(ValueError):
+            pool.decode_job(json.dumps({"v": 1, "op": "rm -rf", "q": "x", "kinds": [], "langs": None}))
+
+
+class _FakeLocal:
+    def __init__(self):
+        self.calls = 0
+
+    async def quick(self, q, kinds, langs, full=False):
+        self.calls += 1
+        return [ChatResult(1, "Yerel", "yerelkanal", CHANNEL, 1)], []
+
+    async def search(self, q, kinds, langs, progress=None):
+        self.calls += 1
+        return SearchResults()
+
+
+class PoolDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_only(self):
+        local = _FakeLocal()
+        p = pool.SearchPool(local, send=None)
+        chats, _ = await p.quick("kitap", DEFAULT_KINDS, None)
+        self.assertEqual(chats[0].username, "yerelkanal")
+        await p.quick("kitap", DEFAULT_KINDS, None)  # önbellekten
+        self.assertEqual(local.calls, 1)
+        self.assertTrue(p.is_cached("kitap", DEFAULT_KINDS, None))
+
+    async def test_worker_answers(self):
+        local = _FakeLocal()
+        sent = []
+
+        async def send(user_id, text):
+            sent.append(text)
+            job_id = text.split()[2]
+            # Havuz hesabı cevap veriyormuş gibi: önce ack, sonra sonuç
+            asyncio.get_running_loop().call_soon(p.on_ack, job_id)
+            data = pool.encode_result("quick", ([ChatResult(9, "Uzak", "uzakkanal", CHANNEL, 5)], []))
+            asyncio.get_running_loop().call_soon(p.on_result, job_id, data)
+
+        p = pool.SearchPool(local, send=send)
+        p.approve(42, "Gönüllü")
+        results = set()
+        for q in ("a1", "a2", "a3", "a4"):  # sırayla merkez ve havuz hesabı kullanılmalı
+            chats, _ = await p.quick(q, DEFAULT_KINDS, None)
+            results.add(chats[0].username)
+        self.assertEqual(results, {"yerelkanal", "uzakkanal"})
+        self.assertTrue(all(t.startswith("#pool job ") for t in sent))
+        self.assertGreater(p.workers[42].done, 0)
+
+    async def test_silent_worker_falls_back_to_local(self):
+        local = _FakeLocal()
+
+        async def send(user_id, text):
+            pass  # havuz hesabı hiç cevap vermiyor
+
+        p = pool.SearchPool(local, send=send)
+        p.approve(42, "Sessiz")
+        with mock.patch.object(pool, "ACK_TIMEOUT", 0.05):
+            for q in ("b1", "b2", "b3"):
+                chats, _ = await p.quick(q, DEFAULT_KINDS, None)
+                self.assertEqual(chats[0].username, "yerelkanal")
+        self.assertFalse(p.workers[42].online)  # artık çevrimdışı sayılır
+
+    async def test_busy_worker_skipped(self):
+        local = _FakeLocal()
+
+        async def send(user_id, text):
+            job_id = text.split()[2]
+            asyncio.get_running_loop().call_soon(p.on_busy, job_id, 120)
+
+        p = pool.SearchPool(local, send=send)
+        p.approve(42, "Yoğun")
+        for q in ("c1", "c2"):
+            chats, _ = await p.quick(q, DEFAULT_KINDS, None)
+            self.assertEqual(chats[0].username, "yerelkanal")
+        self.assertFalse(p.workers[42].available(__import__("time").monotonic()))
+
+
+class WorkerStoreTests(unittest.TestCase):
+    def test_statuses(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = WorkerStore(os.path.join(d, "w.db"))
+            self.assertIsNone(ws.status(1))
+            ws.set(1, "Ali", ws.PENDING)
+            ws.set(2, "Ayşe", ws.APPROVED)
+            self.assertEqual(ws.pending(), [(1, "Ali")])
+            self.assertEqual(ws.approved(), [(2, "Ayşe")])
+            ws.set(1, "Ali", ws.APPROVED)
+            self.assertEqual(len(ws.approved()), 2)
+            ws.close()
 
 
 if __name__ == "__main__":

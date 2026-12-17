@@ -6,12 +6,30 @@ müzikleri** bulan bir bot.
 ## 👉 Botu kullan: [@toplulookBot](https://t.me/toplulookBot)
 
 **Kurulum gerekmez.** Telegram'da [@toplulookBot](https://t.me/toplulookBot)'u aç ve **Başlat**'a bas.
-Bu depodaki kodu indirmene veya `run.bat` çalıştırmana gerek yok; bot zaten çalışıyor.
+
+## 🤝 Arama havuzuna katıl
+
+Botun aramaları, gönüllülerin bağladığı Telegram hesaplarıyla yapılır. Ne kadar çok hesap bağlanırsa bot o
+kadar hızlı ve kapasiteli olur. **Yeni bot açman veya bot token'ı girmen gerekmez.**
+
+1. Projeyi indir: GitHub sayfasında **Code → Download ZIP**, ZIP'i bir klasöre çıkar.
+2. **`run.bat`**'a çift tıkla, soru gelince **1) Havuza katıl**'ı seç.
+3. Ekrandaki adımları izle: my.telegram.org'dan API bilgilerini al, kendi Telegram hesabınla giriş yap.
+4. Bot sahibi onaylayınca hesabın aramalara katılır; ekranda **✅ Hesabın havuzda** yazar.
 
 > [!IMPORTANT]
-> **@toplulookBot'un token'ı paylaşılmaz ve bot yalnızca tek bir yerde çalışır.**
-> Aynı bot iki bilgisayarda birden çalıştırılırsa mesajlar karışır (cevap gelmez veya çift gelir).
-> Bu yüzden kodu indirip çalıştıran biri **@toplulookBot'u değil, kendi açtığı ayrı bir botu** çalıştırır.
+> **Hesabın yalnızca `run.bat` penceresi açıkken havuzdadır.** Pencereyi kapatırsan veya bilgisayar
+> uykuya geçerse hesabın havuzdan çıkar; bot, aramaları diğer hesaplarla yapmaya devam eder.
+
+Hesabın ne yapar? Bot, gelen aramaların bir kısmını hesabına gönderir; hesabın bu aramayı herkese açık
+kanal ve gruplarda yapıp sonucu bota geri yollar. Bu haberleşme hesabın ile @toplulookBot arasındaki özel
+sohbette olur ve mesajlar işlem bitince **iki taraftan da silinir**. Hesabının oturumu (`user.session`)
+yalnızca senin bilgisayarında kalır; bot sahibine veya başka birine gönderilmez.
+
+> [!WARNING]
+> Aramalar hesabından yapıldığı için Telegram yoğun kullanımda hesabı geçici olarak kısıtlayabilir.
+> Ana hesabın yerine **ayrı bir Telegram hesabı** bağlaman önerilir. `.env` ve `user.session`
+> dosyalarını **kimseyle paylaşma**.
 
 ## Kullanıcı akışı
 
@@ -36,10 +54,14 @@ Yazarken aramada türü başa yazarak da seçebilirsin (her dilde): `@botadi bel
 
 ## Nasıl çalışır?
 
-Telegram, botların kanal/grup aramasına izin vermez. Bu yüzden iki hesap birlikte çalışır:
+Telegram, botların kanal/grup aramasına izin vermez; aramayı kullanıcı hesapları yapar:
 
-- **Bot** (BotFather'dan): kullanıcılarla konuşur.
-- **Kullanıcı hesabı**: aramayı arka planda yapar.
+- **@toplulookBot (merkez):** kullanıcılarla konuşur, yalnızca bot sahibinin bilgisayarında çalışır.
+- **Arama havuzu:** merkez hesabı + gönüllülerin bağladığı hesaplar. Bot her aramayı sıradaki uygun
+  hesaba verir. Bir hesap cevap vermezse veya Telegram onu bekletirse arama otomatik olarak başka
+  hesaba geçer. Hiç havuz hesabı yoksa merkez hesabı arar.
+- Havuza yalnızca bot sahibinin **onayladığı** hesaplar katılır. Havuzdan gelen sonuçlar denetlenir:
+  yalnızca geçerli `t.me` bağlantıları kabul edilir.
 
 **Ülke filtresi:** Telegram kanallara ülke bilgisi vermez. Her ülke kendi diline eşlenir
 (Türkiye → Türkçe, Azerbaycan → Azerbaycan Türkçesi …) ve kanallar adı ile açıklamasının diline göre süzülür.
@@ -56,50 +78,38 @@ Hesabı korumak için:
 - Yazarken her harfte değil, yazmayı bırakınca aranır.
 - Telegram bekleme isterse bot o süre boyunca yeni istek yapmaz ve kullanıcıya "yoğun" der.
 
-## Kurulum (bot sahibi ve geliştiriciler için)
+## Botu çalıştırma (yalnızca bot sahibi)
 
 > [!NOTE]
-> Bu bölüm yalnızca botu **çalıştıran** kişi içindir. Botu **kullanmak** için hiçbir şey kurmana gerek
-> yok, [@toplulookBot](https://t.me/toplulookBot)'u açman yeterli.
+> Bu bölüm yalnızca **@toplulookBot'un sahibi** içindir. Botu kullanmak için hiçbir şey kurman gerekmez;
+> havuza katılmak için yukarıdaki **Arama havuzuna katıl** bölümüne bak.
 
 > [!IMPORTANT]
-> **Bot yalnızca `run.bat` penceresi açıkken çalışır.**
-> Pencere kapanırsa, bilgisayar kapanırsa ya da uykuya geçerse bot herkes için cevap vermeyi bırakır.
-> Yapılması gereken bir şey varsa (Python kurmak, API bilgileri, bot token'ı, Telegram girişi)
-> `run.bat` ekranı **adım adım** söyler.
+> **Bot yalnızca sahibinin bilgisayarında `run.bat` penceresi açıkken çalışır.** Pencere kapanırsa,
+> bilgisayar kapanırsa ya da uykuya geçerse bot herkes için cevap vermeyi bırakır. Aynı bot token'ı
+> **asla** ikinci bir bilgisayarda çalıştırılmamalı; mesajlar karışır.
 
-Kodu kendi bilgisayarında, **kendi botun ve kendi Telegram hesabınla** ayrı bir kopya olarak da
-çalıştırabilirsin.
-Gerekenler: Windows, [Python 3.10+](https://www.python.org/downloads/) ve bir Telegram hesabı.
-
-1. **Projeyi indir:** GitHub sayfasında **Code → Download ZIP**, sonra ZIP'i bir klasöre çıkar.
-   Git kullanıyorsan:
-   ```
-   git clone https://github.com/mustaffcck/telegram-arama-botu.git
-   ```
-2. **`run.bat` dosyasına çift tıkla.** Gerisini ekran adım adım söyler:
+`run.bat`'a çift tıkla, soru gelince **2) Botu çalıştır**'ı seç. Ekran her adımı söyler:
 
 | `run.bat` ekranı | Ne yapacaksın |
 | --- | --- |
 | **[1/4] Python kontrolü** | Python yoksa: python.org'dan indir, kurulumun ilk ekranında **Add python.exe to PATH** kutusunu işaretle, `run.bat`'ı yeniden aç. |
 | **[2/4] Paketler** | Bir şey yapma; ilk seferde 1–2 dakika sürer. |
-| **[3/4] İlk kurulum · API bilgileri** | https://my.telegram.org → telefonunla giriş → *API development tools* → uygulama oluştur (Platform: Desktop). Ekrandaki **api_id** ve **api_hash** değerlerini yapıştır. |
-| **[3/4] İlk kurulum · Bot token'ı** | Telegram'da @BotFather → `/newbot` → ad ve sonu `bot` ile biten kullanıcı adı ver. Gelen token'ı yapıştır. |
-| **[3/4] İlk kurulum · Kimler kullanabilsin?** | Enter = herkes kullanabilir. `h` = yalnızca izin verdiğin kişiler. |
-| **[3/4] Son adım · Inline mod** | @BotFather → `/setinline` → botunu seç → kısa bir metin gönder (ör. `kanal, grup, belge ara...`). Yazarken çıkan kartlar için gerekli. |
-| **[4/4] Telegram girişi** (yalnızca ilk seferde) | Telefon numaranı `+90…` şeklinde yaz, Telegram'a gelen kodu gir; iki adımlı doğrulama şifren varsa onu yaz. |
-| **✅ Bot hazır** | Bitti. Pencereyi açık bırak; botun `t.me/...` bağlantısı ekranda yazar. |
+| **[3/4] API bilgileri** | https://my.telegram.org → telefonunla giriş → *API development tools* → uygulama oluştur (Platform: Desktop). **api_id** ve **api_hash** değerlerini yapıştır. |
+| **[3/4] Bot token'ı** | @BotFather → `/mybots` → botun → *API Token*. Token'ı yapıştır. |
+| **[3/4] Inline mod** | @BotFather → `/setinline` → botunu seç → kısa bir metin gönder. Yazarken çıkan kartlar için gerekli. |
+| **[4/4] Telegram girişi** (ilk seferde) | Telefon numaranı `+90…` şeklinde yaz, gelen kodu gir; iki adımlı doğrulama şifren varsa onu yaz. |
+| **✅ Bot hazır** | Pencereyi açık bırak. |
 
-Kurulum bir kere yapılır; sonraki açılışlarda `run.bat` hiçbir şey sormadan botu başlatır.
-Ayarları baştan girmek için `.env` dosyasını silip `run.bat`'ı yeniden çalıştır.
-Bir hata olursa `run.bat` ekranı sebebini ve ne yapacağını yazar.
+**Havuz isteklerini onaylamak:** Biri havuza katılmak istediğinde, merkez hesabına botun sohbetinde
+**✅ Onayla / ❌ Reddet** düğmeli bir bildirim gelir. Bekleyen istekleri ve havuzdaki hesapları görmek için
+bota **`/havuz`** yaz. Başka hesapların da onay verebilmesi için `.env` içindeki `ADMIN_IDS` satırına
+kimliklerini ekle.
 
-> [!WARNING]
-> `.env` ve `*.session` dosyaları Telegram hesabına tam erişim sağlar. **Kimseyle paylaşma.**
-> Bot herkese açıkken tüm aramalar bu hesaptan yapılır; ana hesabın yerine **ayrı bir Telegram hesabı**
-> kullanman önerilir.
+Kurulum bir kere yapılır; sonraki açılışlarda `run.bat` hiçbir şey sormadan başlar. Ayarları baştan
+girmek için `.env` dosyasını silip `run.bat`'ı yeniden çalıştır.
 
-Botun herkes için 7/24 cevap vermesi için sürekli açık bir bilgisayarda veya sunucuda (VPS) çalışması gerekir.
+Botun 7/24 cevap vermesi için sürekli açık bir bilgisayarda veya sunucuda (VPS) çalışması gerekir.
 
 ## Kötüye kullanım
 
@@ -123,7 +133,10 @@ Sınırların hepsi `searcher.py` ve `bot.py` dosyalarının başındaki sabitle
 
 | Dosya | Görev |
 | --- | --- |
-| `bot.py` | Bot: dil/ülke/tür akışı, yazarken arama kartları, ayrıntılı liste, komutlar |
+| `bot.py` | Merkez bot: dil/ülke/tür akışı, kartlar, ayrıntılı liste, havuz onayı (`/havuz`) |
+| `pool.py` | Arama havuzu: işleri hesaplara dağıtma, sonuç denetimi |
+| `worker.py` | Havuz hesabı: kendi hesabıyla arama yapıp sonucu bota yollar |
+| `giris.py` | Telegram girişi ve hata açıklamaları |
 | `searcher.py` | Kullanıcı hesabıyla arama, ülke (dil) filtresi, önbellek, hız sınırı |
 | `formatting.py` | Sonuçları kullanıcının dilinde karta / mesaja dönüştürme |
 | `i18n.py` | Arayüz dilleri ve tüm bot metinleri (yeni dil buraya eklenir) |
@@ -132,7 +145,7 @@ Sınırların hepsi `searcher.py` ve `bot.py` dosyalarının başındaki sabitle
 | `lang.py` | Kanal adı/açıklamasından dil tahmini |
 | `storage.py` | Kullanıcı ayarlarının saklanması (`kullanicilar.db`) |
 | `run.bat` | Başlatıcı: Python ve paket kontrolü, kurulum, botu çalıştırma |
-| `kurulum.py` | İlk kurulum sihirbazı (`.env` dosyasını adım adım oluşturur) |
+| `kurulum.py` | İlk kurulum sihirbazı: havuza katıl / botu çalıştır, `.env`'yi adım adım oluşturur |
 | `config.py` | `.env` ayarları ve engelli kelime kontrolü |
 | `engelli_kelimeler.txt` | Aranması engellenen kelimeler |
 | `tests.py` | Ağ gerektirmeyen testler (`.venv\Scripts\python -m unittest tests`) |

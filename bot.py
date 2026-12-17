@@ -15,24 +15,17 @@ Bot kullanıcılarla konuşur; aramayı arka planda kullanıcı hesabı yapar.
 from __future__ import annotations
 
 import asyncio
-import getpass
 import logging
 import time
 from dataclasses import dataclass
 from html import escape
 
 from telethon import Button, TelegramClient, events
-from telethon.errors import (
-    AccessTokenInvalidError,
-    ApiIdInvalidError,
-    AuthKeyDuplicatedError,
-    MessageNotModifiedError,
-    QueryIdInvalidError,
-)
+from telethon.errors import MessageNotModifiedError, QueryIdInvalidError
 from telethon.tl.functions.bots import SetBotCommandsRequest
 from telethon.tl.types import BotCommand, BotCommandScopeDefault, InputWebDocument
 
-from config import BASE_DIR, is_blocked, load_config
+from config import BASE_DIR, MODE_POOL, REPO_URL, is_blocked, load_config
 from countries import COUNTRIES, countries_label, countries_short, country_name, languages_for
 from formatting import (
     chat_button_text,
@@ -61,7 +54,9 @@ from searcher import (
     TelegramSearcher,
     split_kinds,
 )
-from storage import UserSettings, UserStore
+from giris import explain_error, login_user
+from pool import PREFIX, SearchPool
+from storage import UserSettings, UserStore, WorkerStore
 from thumbs import ThumbResolver
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
@@ -203,31 +198,17 @@ def thumb(url: str | None) -> InputWebDocument | None:
     return InputWebDocument(url=url, size=0, mime_type="image/jpeg", attributes=[])
 
 
-async def login_user(client: TelegramClient) -> None:
-    """Arama yapacak hesaba giriş. İlk seferde adım adım telefon ve kod sorar."""
-    await client.connect()
-    if await client.is_user_authorized():
-        return
-    line = "─" * 64
-    print(f"\n{line}\n  TELEGRAM HESABINA GİRİŞ (yalnızca ilk seferde)\n{line}")
-    print("  Bot aramaları bu hesapla yapar. Giriş bir kere yapılır, sonra hatırlanır.\n")
-    print("   1. Telefon numaranı ülke koduyla yaz (ör. +905551234567).")
-    print("   2. Telegram uygulamana 'Telegram' adlı hesaptan bir giriş kodu gelecek; o kodu yaz.")
-    print("   3. Hesabında iki adımlı doğrulama varsa şifren sorulur (yazarken görünmez, normal).\n")
-    await client.start(
-        phone=lambda: input("  👉 Telefon numaran: ").strip(),
-        code_callback=lambda: input("  👉 Telegram'a gelen giriş kodu: ").strip(),
-        password=lambda: getpass.getpass("  👉 İki adımlı doğrulama şifren: "),
-    )
-    print("  ✅ Giriş yapıldı.\n")
-
-
 async def main() -> None:
     cfg = load_config()
+    if cfg.mode == MODE_POOL:  # bu bilgisayar yalnızca havuz hesabı: bot burada çalışmaz
+        from worker import run_worker
+        await run_worker(cfg)
+        return
 
     user_client = TelegramClient(str(BASE_DIR / "user"), cfg.api_id, cfg.api_hash)
     bot = TelegramClient(str(BASE_DIR / "bot"), cfg.api_id, cfg.api_hash)
     store = UserStore(BASE_DIR / "kullanicilar.db", ALL_KINDS)
+    workers = WorkerStore(BASE_DIR / "kullanicilar.db")
 
     print("Arama yapacak kullanıcı hesabına bağlanılıyor...")
     await login_user(user_client)
@@ -262,7 +243,18 @@ async def main() -> None:
     print("   ⚠️  Bu pencere açık kaldığı sürece bot cevap verir. Kapatırsan veya bilgisayar uykuya geçerse bot durur.")
     print("   Durdurmak için: Ctrl+C\n")
 
-    searcher = TelegramSearcher(user_client)
+    admin_ids = cfg.admin_ids | {me.id}  # aramayı yapan merkez hesabı her zaman yönetici
+
+    async def send_to_worker(user_id: int, text: str) -> None:
+        await bot.send_message(user_id, text)
+
+    # Aramalar merkez hesabı ve havuza bağlı hesaplar arasında sırayla dağıtılır.
+    searcher = SearchPool(TelegramSearcher(user_client), send_to_worker, workers)
+    online, approved = searcher.stats()
+    pending = workers.pending()
+    print(f"   Arama havuzu: {approved} onaylı hesap" + (f" · {len(pending)} onay bekliyor" if pending else ""))
+    if pending:
+        print(f"   👉 Onaylamak için Telegram'da @{bot_username} botuna /havuz yaz.")
     thumbs = ThumbResolver()
     report_slots = asyncio.Semaphore(MAX_PARALLEL_REPORTS)
     sessions: dict[int, Session] = {}
@@ -495,6 +487,113 @@ async def main() -> None:
             await show_next(event, edit=True)
 
     # ------------------------------------------------------------------
+    # Arama havuzu: havuz hesaplarından gelen mesajlar ve yönetici onayı
+    # ------------------------------------------------------------------
+
+    def display(sender) -> str:
+        name = " ".join(p for p in (getattr(sender, "first_name", None), getattr(sender, "last_name", None)) if p)
+        username = getattr(sender, "username", None)
+        return f"{name or 'Hesap'}" + (f" (@{username})" if username else "")
+
+    def approval_buttons(user_id: int) -> list[list[Button]]:
+        return [[Button.inline("✅ Onayla", data=f"wk:ok:{user_id}".encode()),
+                 Button.inline("❌ Reddet", data=f"wk:no:{user_id}".encode())]]
+
+    async def notify_admins(user_id: int, name: str) -> None:
+        print(f"   🤝 Havuza katılma isteği: {name} · onaylamak için botta /havuz")
+        for admin in admin_ids:
+            try:
+                await bot.send_message(
+                    admin, f"🤝 <b>Havuza katılma isteği</b>\n{escape(name)} · kimlik <code>{user_id}</code>\n\n"
+                           "Onaylarsan bu hesap botun aramalarına katılır.",
+                    parse_mode="html", buttons=approval_buttons(user_id))
+            except Exception as e:
+                log.info("Yöneticiye bildirilemedi (%s): %s", admin, e)
+
+    @bot.on(events.NewMessage(func=lambda e: e.is_private and (e.raw_text or "").startswith(PREFIX + " ")))
+    async def on_pool_message(event):
+        parts = event.raw_text.split()
+        cmd = parts[1] if len(parts) > 1 else ""
+        user_id = event.sender_id
+
+        if cmd == "hello":
+            status = workers.status(user_id)
+            name = display(await event.get_sender())
+            if status == WorkerStore.APPROVED:
+                was_online = user_id in searcher.workers and searcher.workers[user_id].online
+                if not searcher.is_worker(user_id):
+                    searcher.approve(user_id, name)
+                searcher.mark_seen(user_id)
+                if not was_online:
+                    print(f"   🤝 Havuz hesabı bağlandı: {name}")
+                    await bot.send_message(user_id, f"{PREFIX} status approved")
+            elif status == WorkerStore.REJECTED:
+                await bot.send_message(user_id, f"{PREFIX} status rejected")
+            else:
+                if status is None:
+                    workers.set(user_id, name, WorkerStore.PENDING)
+                    await notify_admins(user_id, name)
+                await bot.send_message(user_id, f"{PREFIX} status pending")
+            return
+
+        if not searcher.is_worker(user_id):
+            return  # onaylı olmayan hesaplardan gelen havuz mesajları yok sayılır
+        searcher.mark_seen(user_id)
+        job_id = parts[2] if len(parts) > 2 else ""
+        if cmd == "ack":
+            searcher.on_ack(job_id)
+        elif cmd == "result" and event.file and (event.file.size or 0) <= 2_000_000:
+            searcher.on_result(job_id, await event.download_media(file=bytes))
+        elif cmd == "busy" and len(parts) > 3 and parts[3].isdigit():
+            searcher.on_busy(job_id, int(parts[3]))
+        elif cmd == "error":
+            searcher.on_error(job_id)
+        elif cmd == "bye":
+            searcher.on_bye(user_id)
+            print(f"   👋 Havuz hesabı ayrıldı: {workers.name(user_id)}")
+
+    async def show_pool(event) -> None:
+        if event.sender_id not in admin_ids:
+            ui = await ui_of(event)
+            online, _ = searcher.stats()
+            await event.respond(t(ui, "pool_info", repo=REPO_URL, online=online, id=event.sender_id),
+                                parse_mode="html", link_preview=False)
+            return
+        online, approved = searcher.stats()
+        lines = [f"🤝 <b>Arama havuzu</b> · {online}/{approved} hesap çevrimiçi",
+                 f"Merkez hesabı: {searcher.local_done} arama", ""]
+        for w in searcher.workers.values():
+            state = "🟢" if w.online else "⚪️"
+            lines.append(f"{state} {escape(w.name)} · {w.done} arama")
+        await event.respond("\n".join(lines), parse_mode="html")
+        for user_id, name in workers.pending():
+            await event.respond(f"⏳ Onay bekliyor: {escape(name)} · <code>{user_id}</code>",
+                                parse_mode="html", buttons=approval_buttons(user_id))
+
+    @bot.on(events.CallbackQuery(pattern=rb"^wk:"))
+    async def on_worker_decision(event):
+        if event.sender_id not in admin_ids:
+            await event.answer("Yalnızca bot sahibi", alert=True)
+            return
+        _, action, raw_id = event.data.decode().split(":")
+        user_id = int(raw_id)
+        name = workers.name(user_id)
+        if action == "ok":
+            workers.set(user_id, name, WorkerStore.APPROVED)
+            searcher.approve(user_id, name)
+            text, status = f"✅ {escape(name)} havuza eklendi.", "approved"
+        else:
+            workers.set(user_id, name, WorkerStore.REJECTED)
+            searcher.remove(user_id)
+            text, status = f"❌ {escape(name)} reddedildi.", "rejected"
+        await event.answer()
+        await event.edit(text, parse_mode="html")
+        try:
+            await bot.send_message(user_id, f"{PREFIX} status {status}")
+        except Exception as e:
+            log.info("Havuz hesabına bildirilemedi: %s", e)
+
+    # ------------------------------------------------------------------
     # Komutlar
     # ------------------------------------------------------------------
 
@@ -517,6 +616,8 @@ async def main() -> None:
                 await show(event, t(s.ui, "choose_countries"), country_keyboard(s), edit=False)
         elif cmd in ("language", "lang", "dil"):
             await show(event, CHOOSE_UI_TEXT, ui_keyboard(), edit=False)
+        elif cmd in ("havuz", "pool"):
+            await show_pool(event)
         elif cmd in ("help", "yardim", "yardım"):
             ui = await ui_of(event)
             await event.respond(t(ui, "help", bot=bot_username), parse_mode="html",
@@ -610,7 +711,7 @@ async def main() -> None:
     # Bota doğrudan kelime yazılınca: ayrıntılı liste
     # ------------------------------------------------------------------
 
-    @bot.on(events.NewMessage(func=lambda e: e.is_private and not (e.raw_text or "").startswith("/")
+    @bot.on(events.NewMessage(func=lambda e: e.is_private and not (e.raw_text or "").startswith(("/", PREFIX))
                               and e.via_bot_id is None))
     async def on_text(event):
         if not await check_allowed(event):
@@ -633,28 +734,27 @@ async def main() -> None:
             return
         await run_report(event, query)
 
+    async def startup_tasks() -> None:
+        try:  # bot, yöneticiye (merkez hesabına) ancak bu hesap bota bir kez yazdıysa mesaj atabilir
+            note = await user_client.send_message(bot_username, f"{PREFIX} admin")
+            await asyncio.sleep(3)
+            await note.delete()
+        except Exception as e:
+            log.info("Yönetici sohbeti açılamadı: %s", e)
+        for user_id in list(searcher.workers):
+            try:
+                await bot.send_message(user_id, f"{PREFIX} ping")
+            except Exception as e:
+                log.info("Havuz hesabına ulaşılamadı (%s): %s", user_id, e)
+
+    background = asyncio.create_task(startup_tasks())
     try:
         await bot.run_until_disconnected()
     finally:
+        background.cancel()
         await user_client.disconnect()
         store.close()
-
-
-def explain_error(e: BaseException) -> str | None:
-    """Sık karşılaşılan başlangıç hataları için ne yapılacağını anlatır."""
-    if isinstance(e, ApiIdInvalidError):
-        return ("API_ID veya API_HASH hatalı.\n"
-                "   1. .env dosyasını sil.  2. run.bat'ı yeniden çalıştır ve my.telegram.org'daki değerleri tekrar gir.")
-    if isinstance(e, AccessTokenInvalidError):
-        return ("BOT_TOKEN hatalı veya iptal edilmiş.\n"
-                "   1. @BotFather → /mybots → botun → API Token ile güncel token'ı al.\n"
-                "   2. .env dosyasındaki BOT_TOKEN satırına yapıştır (ya da .env'yi silip run.bat'ı yeniden çalıştır).")
-    if isinstance(e, AuthKeyDuplicatedError):
-        return ("Telegram oturumu geçersiz oldu.\n"
-                "   1. Klasördeki user.session dosyasını sil.  2. run.bat'ı yeniden çalıştırıp tekrar giriş yap.")
-    if isinstance(e, (ConnectionError, OSError)):
-        return "Telegram'a bağlanılamadı. İnternet bağlantını kontrol edip run.bat'ı yeniden çalıştır."
-    return None
+        workers.close()
 
 
 if __name__ == "__main__":

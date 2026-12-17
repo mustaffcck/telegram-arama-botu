@@ -48,6 +48,16 @@ Hesabı korumak için:
 
 ## Kurulum
 
+Herkes bu botu kendi bilgisayarında, **kendi botu ve kendi Telegram hesabıyla** çalıştırabilir.
+Gerekenler: Windows, [Python 3.11+](https://www.python.org/downloads/) (kurarken *Add python.exe to PATH*
+seçeneğini işaretle) ve bir Telegram hesabı.
+
+0. **Projeyi indir:**
+   ```
+   git clone https://github.com/mustaffcck/telegram-arama-botu.git
+   cd telegram-arama-botu
+   ```
+   Git yoksa GitHub sayfasındaki **Code → Download ZIP** ile indirip klasöre çıkar.
 1. **API bilgileri:** https://my.telegram.org → *API development tools* → uygulama oluştur
    (Platform: Desktop) → `api_id` ve `api_hash`.
 2. **Bot:** @BotFather → `/newbot` → bot token'ı.

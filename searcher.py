@@ -78,7 +78,9 @@ REPORT_MEDIA_PER_CHAT = 6   # tam listede sohbet başına gönderi
 QUICK_MEDIA_CHATS = 5       # yazarken aramada içi taranacak sohbet sayısı (tür başına)
 QUICK_MEDIA_PER_CHAT = 8    # yazarken aramada sohbet başına gönderi
 CACHE_TTL = 10 * 60         # sonuçların önbellekte kalma süresi (sn)
-DETAIL_CACHE_TTL = 60 * 60  # sohbet açıklamalarının önbellek süresi (sn)
+DETAIL_CACHE_TTL = 24 * 60 * 60  # sohbet açıklamalarının önbellek süresi (sn); açıklamalar nadiren değişir
+DETAIL_BUDGET = 5.0         # açıklama okumaya ayrılan en uzun süre (sn); kalanlar açıklamasız sıralanır
+FLOOD_SLEEP = 10            # Telegram bundan kısa bekletirse beklenir; uzunsa hemen başka hesaba geçilir
 
 # İlerleme bildirimi: (metin anahtarı, parametreler) → bot bunu kullanıcının diline çevirir.
 Progress = Callable[..., Awaitable[None]]
@@ -252,12 +254,14 @@ class _TTLCache:
 class TelegramSearcher:
     def __init__(self, client: TelegramClient):
         self.client = client
+        client.flood_sleep_threshold = FLOOD_SLEEP  # uzun beklemede uyuma, hemen SearchBusy ver
         self._lock = asyncio.Lock()
         self._last_request = 0.0
         self._blocked_until = 0.0
         self._chat_cache = _TTLCache(CACHE_TTL)
         self._media_cache = _TTLCache(CACHE_TTL, max_items=3000)
-        self._detail_cache = _TTLCache(DETAIL_CACHE_TTL, max_items=5000)
+        self._detail_cache = _TTLCache(DETAIL_CACHE_TTL, max_items=20000)
+        self._details_blocked_until = 0.0
         self._recommend_cache = _TTLCache(DETAIL_CACHE_TTL, max_items=2000)
         self._building: dict[Any, asyncio.Task] = {}  # aynı havuzu iki kez kurmamak için
 
@@ -284,9 +288,13 @@ class TelegramSearcher:
     async def _request(self, request):
         await self._wait_turn()
         try:
-            return await self.client(request)
+            return await self.client(request, flood_sleep_threshold=FLOOD_SLEEP)
         except FloodWaitError as e:
             raise self._on_flood(e) from None
+
+    def needs_details(self, chats: list[ChatResult]) -> list[ChatResult]:
+        """Dili adından anlaşılamayan ve açıklaması henüz bilinmeyen sohbetler."""
+        return [c for c in chats[:MAX_DETAILS * 2] if not self._apply_details(c) and c.language is None][:MAX_DETAILS]
 
     # ---- Sohbet (kanal/grup) havuzu ----
 
@@ -397,14 +405,22 @@ class TelegramSearcher:
         return True
 
     async def load_details(self, chats: list[ChatResult]) -> None:
-        """Açıklama ve üye sayısını okur, dili ad + açıklamadan yeniden tahmin eder."""
-        for chat in chats[:MAX_DETAILS]:
-            if self._apply_details(chat):
-                continue
+        """Dili adından anlaşılamayan sohbetlerin açıklamasını okur ve dili yeniden tahmin eder.
+
+        Süre DETAIL_BUDGET ile sınırlıdır. Telegram bu isteği bekletirse beklenmez:
+        kalan sohbetler açıklamasız sıralanır ve diğer aramalar etkilenmez.
+        """
+        deadline = time.monotonic() + DETAIL_BUDGET
+        for chat in self.needs_details(chats):
+            if time.monotonic() > deadline or time.monotonic() < self._details_blocked_until:
+                return
+            await self._wait_turn()
             try:
-                full = await self._request(GetFullChannelRequest(chat.entity))
-            except SearchBusy:
-                return  # açıklamasız devam
+                full = await self.client(GetFullChannelRequest(chat.entity), flood_sleep_threshold=0)
+            except FloodWaitError as e:
+                self._details_blocked_until = time.monotonic() + e.seconds
+                log.info("Açıklama okuma %s sn bekletildi; açıklamasız devam", e.seconds)
+                return
             except RPCError as e:
                 log.info("Bilgi alınamadı (%s): %s", chat.username, e)
                 continue
@@ -498,8 +514,10 @@ class TelegramSearcher:
             found = await self.find_chats(query, variant_language(langs), full=True)
 
             if langs:
-                await report("p_lang", n=min(len(found), MAX_DETAILS))
-                await self.load_details(found)
+                missing = len(self.needs_details(found))
+                if missing:
+                    await report("p_lang", n=missing)
+                    await self.load_details(found)
             kept = filter_by_languages(found, langs)
             results.chats = [c for c in kept if c.kind in chat_kinds]
 

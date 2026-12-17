@@ -1,13 +1,17 @@
 # Telegram Arama Botu
 
-Herkesin kullanabildiği, Telegram'daki herkese açık **kanalları, grupları, mesajları, fotoğrafları,
-videoları, belgeleri ve müzikleri** bulan bir bot.
+Telegram'daki herkese açık **kanalları, grupları, mesajları, fotoğrafları, videoları, belgeleri ve
+müzikleri** bulan bir bot.
+
+## 👉 Botu kullan: [@toplulookBot](https://t.me/toplulookBot)
+
+**Kurulum gerekmez.** Telegram'da [@toplulookBot](https://t.me/toplulookBot)'u aç ve **Başlat**'a bas.
+Bu depodaki kodu indirmene veya `run.bat` çalıştırmana gerek yok; bot zaten çalışıyor.
 
 > [!IMPORTANT]
-> **Bot yalnızca `run.bat` penceresi açıkken çalışır.**
-> Botu başlatmak için klasördeki **`run.bat`** dosyasına çift tıkla. Pencereyi kapatırsan, bilgisayarı
-> kapatırsan ya da bilgisayar uykuya geçerse bot cevap vermeyi bırakır. Yapılması gereken bir şey varsa
-> (Python kurmak, API bilgileri, bot token'ı, Telegram girişi) `run.bat` ekranı **adım adım** söyler.
+> **@toplulookBot'un token'ı paylaşılmaz ve bot yalnızca tek bir yerde çalışır.**
+> Aynı bot iki bilgisayarda birden çalıştırılırsa mesajlar karışır (cevap gelmez veya çift gelir).
+> Bu yüzden kodu indirip çalıştıran biri **@toplulookBot'u değil, kendi açtığı ayrı bir botu** çalıştırır.
 
 ## Kullanıcı akışı
 
@@ -52,9 +56,20 @@ Hesabı korumak için:
 - Yazarken her harfte değil, yazmayı bırakınca aranır.
 - Telegram bekleme isterse bot o süre boyunca yeni istek yapmaz ve kullanıcıya "yoğun" der.
 
-## Kurulum
+## Kurulum (bot sahibi ve geliştiriciler için)
 
-Herkes bu botu kendi bilgisayarında, **kendi botu ve kendi Telegram hesabıyla** çalıştırabilir.
+> [!NOTE]
+> Bu bölüm yalnızca botu **çalıştıran** kişi içindir. Botu **kullanmak** için hiçbir şey kurmana gerek
+> yok, [@toplulookBot](https://t.me/toplulookBot)'u açman yeterli.
+
+> [!IMPORTANT]
+> **Bot yalnızca `run.bat` penceresi açıkken çalışır.**
+> Pencere kapanırsa, bilgisayar kapanırsa ya da uykuya geçerse bot herkes için cevap vermeyi bırakır.
+> Yapılması gereken bir şey varsa (Python kurmak, API bilgileri, bot token'ı, Telegram girişi)
+> `run.bat` ekranı **adım adım** söyler.
+
+Kodu kendi bilgisayarında, **kendi botun ve kendi Telegram hesabınla** ayrı bir kopya olarak da
+çalıştırabilirsin.
 Gerekenler: Windows, [Python 3.10+](https://www.python.org/downloads/) ve bir Telegram hesabı.
 
 1. **Projeyi indir:** GitHub sayfasında **Code → Download ZIP**, sonra ZIP'i bir klasöre çıkar.
@@ -84,7 +99,7 @@ Bir hata olursa `run.bat` ekranı sebebini ve ne yapacağını yazar.
 > Bot herkese açıkken tüm aramalar bu hesaptan yapılır; ana hesabın yerine **ayrı bir Telegram hesabı**
 > kullanman önerilir.
 
-7/24 çalışması için botun sürekli açık bir bilgisayara veya sunucuya (VPS) kurulması gerekir.
+Botun herkes için 7/24 cevap vermesi için sürekli açık bir bilgisayarda veya sunucuda (VPS) çalışması gerekir.
 
 ## Kötüye kullanım
 

@@ -319,15 +319,17 @@ class SetupWizardTests(unittest.TestCase):
         return values
 
     def test_wizard_pool_mode(self):
-        # Boş Enter → 1) Havuza katıl: yalnızca API bilgileri sorulur, token sorulmaz.
-        values = self._run_wizard(["", "12345678", "0123456789abcdef0123456789abcdef", ""])
+        # 2) Havuza katıl: bot adı ve API bilgileri sorulur, token sorulmaz.
+        values = self._run_wizard(["2", "bozukad", "", "12345678", "0123456789abcdef0123456789abcdef", ""])
         self.assertEqual(values["MODE"], "havuz")
         self.assertEqual(values["BOT_USERNAME"], "toplulookBot")
+        self.assertTrue(kurulum.valid_bot_username("@kitaparama_bot"))
+        self.assertFalse(kurulum.valid_bot_username("kitaparama"))
         self.assertNotIn("BOT_TOKEN", values)
 
     def test_wizard_bot_mode(self):
         # Hatalı girişler tekrar sorulmalı, sonunda .env yazılmalı.
-        values = self._run_wizard(["3", "2", "abc", "12345678", "kisa", "0123456789abcdef0123456789abcdef",
+        values = self._run_wizard(["3", "", "abc", "12345678", "kisa", "0123456789abcdef0123456789abcdef",
                                    "yanlis", self.TOKEN, "", ""])
         self.assertEqual(values["MODE"], "bot")
         self.assertEqual(values["API_ID"], "12345678")

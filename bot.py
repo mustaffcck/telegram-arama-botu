@@ -556,7 +556,7 @@ async def main() -> None:
         if event.sender_id not in admin_ids:
             ui = await ui_of(event)
             online, _ = searcher.stats()
-            await event.respond(t(ui, "pool_info", repo=REPO_URL, online=online, id=event.sender_id),
+            await event.respond(t(ui, "pool_info", repo=REPO_URL, online=online, id=event.sender_id, bot=bot_username),
                                 parse_mode="html", link_preview=False)
             return
         online, approved = searcher.stats()

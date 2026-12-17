@@ -4,8 +4,8 @@ run.bat her açılışta bunu çalıştırır. Ayarlar tamamsa hiçbir şey sorm
 Ayarları baştan girmek için:  .venv\\Scripts\\python kurulum.py --yeniden
 
 İki seçenek vardır:
-  1) Havuza katıl  → kendi Telegram hesabını @toplulookBot'un arama havuzuna bağlar (bot token'ı gerekmez)
-  2) Botu çalıştır → @toplulookBot'un kendisini çalıştırır (yalnızca bot sahibi)
+  1) Kendi botunu kur      → BotFather'dan aldığın token'la kendi arama botun bu bilgisayarda çalışır
+  2) Bir botun havuzuna katıl → kendi Telegram hesabını başka birinin botuna arama yardımcısı olarak bağlar
 """
 
 from __future__ import annotations
@@ -90,13 +90,17 @@ def step(no: int, total: int, title: str) -> None:
 
 def ask_mode() -> str:
     print(f"\n{LINE}\n  Bu bilgisayarda ne yapmak istiyorsun?\n{LINE}")
-    print("   1) 🤝 Havuza katıl (önerilen)")
-    print(f"      Kendi Telegram hesabını @{DEFAULT_BOT_USERNAME}'un arama havuzuna bağlarsın.")
-    print("      Bot açmana veya token girmene gerek yok. Bot sahibi onaylayınca hesabın aramalara katılır.\n")
-    print("   2) 🤖 Botu çalıştır (yalnızca bot sahibi)")
-    print("      Botun kendisi bu bilgisayarda çalışır. BotFather'dan alınmış bot token'ı gerekir.\n")
+    print("   1) 🤖 Kendi botunu kur (önerilen)")
+    print("      @BotFather'dan ücretsiz bir bot açarsın; bot senin bilgisayarında, senin hesabınla arama yapar.\n")
+    print("   2) 🤝 Bir botun havuzuna katıl")
+    print("      Bot açmazsın; kendi Telegram hesabını başka birinin botuna arama yardımcısı olarak bağlarsın.")
+    print("      O botun sahibi onaylayınca hesabın onun aramalarına katılır.\n")
     answer = ask("Seçimin [1/2] (boş bırakırsan 1)", lambda v: v in ("", "1", "2"), "1 veya 2 yaz.")
-    return MODE_BOT if answer == "2" else MODE_POOL
+    return MODE_POOL if answer == "2" else MODE_BOT
+
+
+def valid_bot_username(value: str) -> bool:
+    return re.fullmatch(r"@?[A-Za-z][A-Za-z0-9_]{3,31}[Bb][Oo][Tt]", value) is not None
 
 
 def ask_api(values: dict[str, str], no: int, total: int) -> None:
@@ -127,8 +131,18 @@ def run_wizard(values: dict[str, str]) -> dict[str, str]:
     need_api = not (valid_api_id(values.get("API_ID", "")) and valid_api_hash(values.get("API_HASH", "")))
     need_token = mode == MODE_BOT and not valid_bot_token(values.get("BOT_TOKEN", ""))
     need_public = mode == MODE_BOT and "PUBLIC_MODE" not in values
-    total = need_api + need_token + need_public
+    need_target = mode == MODE_POOL and not values.get("BOT_USERNAME")
+    total = need_target + need_api + need_token + need_public
     no = 0
+
+    if need_target:
+        no += 1
+        step(no, total, "Hangi botun havuzuna katılacaksın?")
+        print("  Botun sahibinden kullanıcı adını öğren (ör. @toplulookBot).\n")
+        answer = ask(f"Botun kullanıcı adı (boş bırakırsan @{DEFAULT_BOT_USERNAME})",
+                     lambda v: v == "" or valid_bot_username(v),
+                     "Bot kullanıcı adları 'bot' ile biter (ör. @toplulookBot). Tekrar yaz.")
+        values["BOT_USERNAME"] = answer.lstrip("@") or DEFAULT_BOT_USERNAME
 
     if need_api:
         no += 1
@@ -136,11 +150,12 @@ def run_wizard(values: dict[str, str]) -> dict[str, str]:
 
     if need_token:
         no += 1
-        step(no, total, "Bot token'ı")
-        print("  ⚠️  Bunu yalnızca botun SAHİBİ yapar. Botu kullanmak veya havuza katılmak için")
-        print("     token gerekmez; .env'yi silip run.bat'ı yeniden çalıştır ve 1'i seç.\n")
-        print("   1. Telegram'da @BotFather sohbetini aç (yeni bot için /newbot, mevcut bot için /mybots).")
-        print("   2. Botun token'ını kopyala: 123456789:AAH... şeklinde uzun bir metin.\n")
+        step(no, total, "Kendi botunu aç ve token'ını al")
+        print("   1. Telegram'da @BotFather sohbetini aç ve /newbot yaz.")
+        print("   2. Botuna bir ad ver (ör. Kitap Arama).")
+        print("   3. Bir kullanıcı adı ver; 'bot' ile bitmeli (ör. kitaparama_bot).")
+        print("   4. BotFather'ın gönderdiği token'ı kopyala: 123456789:AAH... şeklinde uzun bir metin.")
+        print("   ⚠️  Token botunun anahtarıdır; kimseyle paylaşma.\n")
         values["BOT_TOKEN"] = ask("Token'ı yapıştır", valid_bot_token,
                                   "Token 123456789:AAH... biçiminde olmalı. BotFather mesajından tekrar kopyala.")
 
@@ -158,6 +173,8 @@ def run_wizard(values: dict[str, str]) -> dict[str, str]:
         print("   1. @BotFather sohbetinde /setinline yaz.")
         print("   2. Botunu seç.")
         print("   3. Kısa bir yer tutucu metin gönder (ör. kanal, grup, belge ara...).")
+        print("\n  Sonra Telegram hesabına giriş yapacaksın; botun aramaları bu hesapla yapar.")
+        print("  Botunu herkes kullanabilir, ama yalnızca bu pencere açıkken cevap verir.")
     else:
         print(f"\n{LINE}\n  SIRADA NE VAR?\n{LINE}")
         print("   1. Şimdi Telegram hesabına giriş yapacaksın (telefon numarası + gelen kod).")
@@ -173,7 +190,7 @@ def main() -> int:
         values = {}
     elif all(values.get(k) for k in required_keys(detect_mode(values))) and values.get("API_ID"):
         mode = detect_mode(values)
-        print("  ✓ Ayarlar hazır (.env) · " + ("🤖 bot sahibi modu" if mode == MODE_BOT else "🤝 havuz hesabı modu"))
+        print("  ✓ Ayarlar hazır (.env) · " + ("🤖 kendi botun" if mode == MODE_BOT else f"🤝 @{values.get('BOT_USERNAME', DEFAULT_BOT_USERNAME)} havuzu"))
         return 0
     try:
         run_wizard(values)

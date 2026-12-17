@@ -1,0 +1,11 @@
+# Bu kelimeleri/ifadeleri içeren aramalar yapılmaz (tam kelime eşleşmesi, büyük/küçük harf fark etmez).
+# Her satıra bir kelime veya ifade yaz. Değişiklikten sonra botu yeniden başlat.
+child porn
+cp porn
+çocuk pornosu
+cocuk pornosu
+pedo
+pedofili
+loli
+underage
+reşit olmayan

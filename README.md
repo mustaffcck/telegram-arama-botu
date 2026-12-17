@@ -104,3 +104,7 @@ Sınırların hepsi `searcher.py` ve `bot.py` dosyalarının başındaki sabitle
 | `config.py` | `.env` ayarları ve engelli kelime kontrolü |
 | `engelli_kelimeler.txt` | Aranması engellenen kelimeler |
 | `tests.py` | Ağ gerektirmeyen testler (`.venv\Scripts\python -m unittest tests`) |
+
+## Lisans
+
+[MIT](LICENSE): serbestçe kullanabilir, değiştirebilir ve dağıtabilirsin; telif satırını korumak yeterli.

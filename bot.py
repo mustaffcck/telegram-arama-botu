@@ -15,13 +15,20 @@ Bot kullanıcılarla konuşur; aramayı arka planda kullanıcı hesabı yapar.
 from __future__ import annotations
 
 import asyncio
+import getpass
 import logging
 import time
 from dataclasses import dataclass
 from html import escape
 
 from telethon import Button, TelegramClient, events
-from telethon.errors import MessageNotModifiedError, QueryIdInvalidError
+from telethon.errors import (
+    AccessTokenInvalidError,
+    ApiIdInvalidError,
+    AuthKeyDuplicatedError,
+    MessageNotModifiedError,
+    QueryIdInvalidError,
+)
 from telethon.tl.functions.bots import SetBotCommandsRequest
 from telethon.tl.types import BotCommand, BotCommandScopeDefault, InputWebDocument
 
@@ -196,6 +203,25 @@ def thumb(url: str | None) -> InputWebDocument | None:
     return InputWebDocument(url=url, size=0, mime_type="image/jpeg", attributes=[])
 
 
+async def login_user(client: TelegramClient) -> None:
+    """Arama yapacak hesaba giriş. İlk seferde adım adım telefon ve kod sorar."""
+    await client.connect()
+    if await client.is_user_authorized():
+        return
+    line = "─" * 64
+    print(f"\n{line}\n  TELEGRAM HESABINA GİRİŞ (yalnızca ilk seferde)\n{line}")
+    print("  Bot aramaları bu hesapla yapar. Giriş bir kere yapılır, sonra hatırlanır.\n")
+    print("   1. Telefon numaranı ülke koduyla yaz (ör. +905551234567).")
+    print("   2. Telegram uygulamana 'Telegram' adlı hesaptan bir giriş kodu gelecek; o kodu yaz.")
+    print("   3. Hesabında iki adımlı doğrulama varsa şifren sorulur (yazarken görünmez, normal).\n")
+    await client.start(
+        phone=lambda: input("  👉 Telefon numaran: ").strip(),
+        code_callback=lambda: input("  👉 Telegram'a gelen giriş kodu: ").strip(),
+        password=lambda: getpass.getpass("  👉 İki adımlı doğrulama şifren: "),
+    )
+    print("  ✅ Giriş yapıldı.\n")
+
+
 async def main() -> None:
     cfg = load_config()
 
@@ -204,8 +230,7 @@ async def main() -> None:
     store = UserStore(BASE_DIR / "kullanicilar.db", ALL_KINDS)
 
     print("Arama yapacak kullanıcı hesabına bağlanılıyor...")
-    print("(İlk çalıştırmada telefon numaran ve Telegram'dan gelen kod sorulur.)")
-    await user_client.start()
+    await login_user(user_client)
     me = await user_client.get_me()
     print(f"Kullanıcı hesabı: {me.first_name} (@{me.username or '-'})")
 
@@ -229,10 +254,13 @@ async def main() -> None:
     print(f"   Erişim: {'HERKESE AÇIK' if cfg.public_mode else 'yalnızca ALLOWED_USERS'}"
           f" · kayıtlı kullanıcı: {store.count()} · engelli kelime: {len(cfg.blocked_words)}")
     if bot_me.bot_inline_placeholder is None:
-        print("⚠️  Inline mod KAPALI: yazarken arama çalışmaz. BotFather → /setinline ile aç (README).")
+        print("⚠️  Inline mod KAPALI: yazarken arama (kartlar) çalışmaz. Açmak için:")
+        print(f"     1. Telegram'da @BotFather'a /setinline yaz.  2. @{bot_username} botunu seç.")
+        print("     3. Kısa bir metin gönder (ör. kanal, grup, belge ara...).  4. Bu pencereyi kapatıp run.bat'ı yeniden aç.")
     if not cfg.public_mode and not cfg.allowed_users:
         print("⚠️  Kimse izinli değil. Herkese açmak için .env içine PUBLIC_MODE=1 yaz.")
-    print("   Bu pencere açık kaldığı sürece bot cevap verir. (Durdurmak: Ctrl+C)\n")
+    print("   ⚠️  Bu pencere açık kaldığı sürece bot cevap verir. Kapatırsan veya bilgisayar uykuya geçerse bot durur.")
+    print("   Durdurmak için: Ctrl+C\n")
 
     searcher = TelegramSearcher(user_client)
     thumbs = ThumbResolver()
@@ -612,8 +640,31 @@ async def main() -> None:
         store.close()
 
 
+def explain_error(e: BaseException) -> str | None:
+    """Sık karşılaşılan başlangıç hataları için ne yapılacağını anlatır."""
+    if isinstance(e, ApiIdInvalidError):
+        return ("API_ID veya API_HASH hatalı.\n"
+                "   1. .env dosyasını sil.  2. run.bat'ı yeniden çalıştır ve my.telegram.org'daki değerleri tekrar gir.")
+    if isinstance(e, AccessTokenInvalidError):
+        return ("BOT_TOKEN hatalı veya iptal edilmiş.\n"
+                "   1. @BotFather → /mybots → botun → API Token ile güncel token'ı al.\n"
+                "   2. .env dosyasındaki BOT_TOKEN satırına yapıştır (ya da .env'yi silip run.bat'ı yeniden çalıştır).")
+    if isinstance(e, AuthKeyDuplicatedError):
+        return ("Telegram oturumu geçersiz oldu.\n"
+                "   1. Klasördeki user.session dosyasını sil.  2. run.bat'ı yeniden çalıştırıp tekrar giriş yap.")
+    if isinstance(e, (ConnectionError, OSError)):
+        return "Telegram'a bağlanılamadı. İnternet bağlantını kontrol edip run.bat'ı yeniden çalıştır."
+    return None
+
+
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nBot durduruldu.")
+    except Exception as e:
+        help_text = explain_error(e)
+        if help_text is None:
+            raise
+        print(f"\n❌ {help_text}")
+        raise SystemExit(1) from None

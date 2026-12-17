@@ -1,8 +1,15 @@
 """Ağ gerektirmeyen testler:  .venv\\Scripts\\python -m unittest tests"""
 
+import builtins
+import io
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+import kurulum
 
 from bot import menu_keyboard, next_screen, parse_inline, parse_offset
 from config import is_blocked
@@ -280,6 +287,44 @@ class FormattingTests(unittest.TestCase):
         out = format_results("abc", None, "🌍", SearchResults(), "en")
         self.assertTrue(SearchResults(media={FILE: []}).is_empty())
         self.assertIn("Nothing found", out[0])
+
+
+class SetupWizardTests(unittest.TestCase):
+    TOKEN = "123456789:AAH" + "x" * 32
+
+    def test_validators(self):
+        self.assertTrue(kurulum.valid_api_id("12345678"))
+        self.assertFalse(kurulum.valid_api_id("12ab"))
+        self.assertTrue(kurulum.valid_api_hash("0123456789abcdef0123456789ABCDEF"))
+        self.assertFalse(kurulum.valid_api_hash("kisa"))
+        self.assertTrue(kurulum.valid_bot_token(self.TOKEN))
+        self.assertFalse(kurulum.valid_bot_token("token"))
+
+    def test_wizard_writes_env(self):
+        # Hatalı girişler tekrar sorulmalı, sonunda .env yazılmalı.
+        answers = iter(["abc", "12345678", "kisa", "0123456789abcdef0123456789abcdef",
+                        "yanlis", self.TOKEN, "", ""])
+        with tempfile.TemporaryDirectory() as d:
+            env = Path(d) / ".env"
+            with mock.patch.object(kurulum, "ENV_FILE", env), \
+                    mock.patch.object(builtins, "input", lambda *_: next(answers)), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(kurulum.main(), 0)
+                values = kurulum.read_env(env)
+                self.assertEqual(values["API_ID"], "12345678")
+                self.assertEqual(values["BOT_TOKEN"], self.TOKEN)
+                self.assertEqual(values["PUBLIC_MODE"], "1")
+                # Ayarlar tamamsa ikinci açılışta hiçbir şey sorulmaz.
+                with mock.patch.object(builtins, "input", side_effect=AssertionError("soru sorulmamalı")):
+                    self.assertEqual(kurulum.main(), 0)
+
+    def test_cancel(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(kurulum, "ENV_FILE", Path(d) / ".env"), \
+                    mock.patch.object(builtins, "input", side_effect=KeyboardInterrupt), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(kurulum.main(), 1)
+                self.assertFalse((Path(d) / ".env").exists())
 
 
 if __name__ == "__main__":

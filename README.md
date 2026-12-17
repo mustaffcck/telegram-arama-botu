@@ -3,6 +3,12 @@
 Herkesin kullanabildiği, Telegram'daki herkese açık **kanalları, grupları, mesajları, fotoğrafları,
 videoları, belgeleri ve müzikleri** bulan bir bot.
 
+> [!IMPORTANT]
+> **Bot yalnızca `run.bat` penceresi açıkken çalışır.**
+> Botu başlatmak için klasördeki **`run.bat`** dosyasına çift tıkla. Pencereyi kapatırsan, bilgisayarı
+> kapatırsan ya da bilgisayar uykuya geçerse bot cevap vermeyi bırakır. Yapılması gereken bir şey varsa
+> (Python kurmak, API bilgileri, bot token'ı, Telegram girişi) `run.bat` ekranı **adım adım** söyler.
+
 ## Kullanıcı akışı
 
 1. **/start → dil seçimi.** 🇹🇷 Türkçe, 🇬🇧 English, 🇷🇺 Русский, 🇸🇦 العربية, 🇩🇪 Deutsch, 🇪🇸 Español.
@@ -49,27 +55,36 @@ Hesabı korumak için:
 ## Kurulum
 
 Herkes bu botu kendi bilgisayarında, **kendi botu ve kendi Telegram hesabıyla** çalıştırabilir.
-Gerekenler: Windows, [Python 3.11+](https://www.python.org/downloads/) (kurarken *Add python.exe to PATH*
-seçeneğini işaretle) ve bir Telegram hesabı.
+Gerekenler: Windows, [Python 3.10+](https://www.python.org/downloads/) ve bir Telegram hesabı.
 
-0. **Projeyi indir:**
+1. **Projeyi indir:** GitHub sayfasında **Code → Download ZIP**, sonra ZIP'i bir klasöre çıkar.
+   Git kullanıyorsan:
    ```
    git clone https://github.com/mustaffcck/telegram-arama-botu.git
-   cd telegram-arama-botu
    ```
-   Git yoksa GitHub sayfasındaki **Code → Download ZIP** ile indirip klasöre çıkar.
-1. **API bilgileri:** https://my.telegram.org → *API development tools* → uygulama oluştur
-   (Platform: Desktop) → `api_id` ve `api_hash`.
-2. **Bot:** @BotFather → `/newbot` → bot token'ı.
-3. **Inline modu aç** (yazarken kartlar için gerekli): @BotFather → `/setinline` → botunu seç →
-   yer tutucu metin yaz (ör. `kanal, grup, belge ara...`).
-4. `.env.example` dosyasını `.env` adıyla kopyala, değerleri yaz.
-   `PUBLIC_MODE=1` bot herkese açık, `0` sadece `ALLOWED_USERS` içindekiler.
-5. Çalıştır: `run.bat`. İlk çalıştırmada kullanıcı hesabının telefon numarası ve giriş kodu sorulur.
+2. **`run.bat` dosyasına çift tıkla.** Gerisini ekran adım adım söyler:
 
-> ⚠️ `.env` ve `*.session` dosyaları hesabına tam erişim sağlar. Kimseyle paylaşma.
+| `run.bat` ekranı | Ne yapacaksın |
+| --- | --- |
+| **[1/4] Python kontrolü** | Python yoksa: python.org'dan indir, kurulumun ilk ekranında **Add python.exe to PATH** kutusunu işaretle, `run.bat`'ı yeniden aç. |
+| **[2/4] Paketler** | Bir şey yapma; ilk seferde 1–2 dakika sürer. |
+| **[3/4] İlk kurulum · API bilgileri** | https://my.telegram.org → telefonunla giriş → *API development tools* → uygulama oluştur (Platform: Desktop). Ekrandaki **api_id** ve **api_hash** değerlerini yapıştır. |
+| **[3/4] İlk kurulum · Bot token'ı** | Telegram'da @BotFather → `/newbot` → ad ve sonu `bot` ile biten kullanıcı adı ver. Gelen token'ı yapıştır. |
+| **[3/4] İlk kurulum · Kimler kullanabilsin?** | Enter = herkes kullanabilir. `h` = yalnızca izin verdiğin kişiler. |
+| **[3/4] Son adım · Inline mod** | @BotFather → `/setinline` → botunu seç → kısa bir metin gönder (ör. `kanal, grup, belge ara...`). Yazarken çıkan kartlar için gerekli. |
+| **[4/4] Telegram girişi** (yalnızca ilk seferde) | Telefon numaranı `+90…` şeklinde yaz, Telegram'a gelen kodu gir; iki adımlı doğrulama şifren varsa onu yaz. |
+| **✅ Bot hazır** | Bitti. Pencereyi açık bırak; botun `t.me/...` bağlantısı ekranda yazar. |
 
-Bot yalnızca `run.bat` penceresi açıkken çalışır. 7/24 çalışması için bir sunucuya (VPS) kurulması gerekir.
+Kurulum bir kere yapılır; sonraki açılışlarda `run.bat` hiçbir şey sormadan botu başlatır.
+Ayarları baştan girmek için `.env` dosyasını silip `run.bat`'ı yeniden çalıştır.
+Bir hata olursa `run.bat` ekranı sebebini ve ne yapacağını yazar.
+
+> [!WARNING]
+> `.env` ve `*.session` dosyaları Telegram hesabına tam erişim sağlar. **Kimseyle paylaşma.**
+> Bot herkese açıkken tüm aramalar bu hesaptan yapılır; ana hesabın yerine **ayrı bir Telegram hesabı**
+> kullanman önerilir.
+
+7/24 çalışması için botun sürekli açık bir bilgisayara veya sunucuya (VPS) kurulması gerekir.
 
 ## Kötüye kullanım
 
@@ -101,6 +116,8 @@ Sınırların hepsi `searcher.py` ve `bot.py` dosyalarının başındaki sabitle
 | `thumbs.py` | Kartlardaki kanal resimlerinin adreslerini bulma |
 | `lang.py` | Kanal adı/açıklamasından dil tahmini |
 | `storage.py` | Kullanıcı ayarlarının saklanması (`kullanicilar.db`) |
+| `run.bat` | Başlatıcı: Python ve paket kontrolü, kurulum, botu çalıştırma |
+| `kurulum.py` | İlk kurulum sihirbazı (`.env` dosyasını adım adım oluşturur) |
 | `config.py` | `.env` ayarları ve engelli kelime kontrolü |
 | `engelli_kelimeler.txt` | Aranması engellenen kelimeler |
 | `tests.py` | Ağ gerektirmeyen testler (`.venv\Scripts\python -m unittest tests`) |

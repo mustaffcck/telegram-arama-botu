@@ -60,7 +60,7 @@ def load_config() -> Config:
     if missing:
         raise SystemExit(
             f".env dosyasında eksik ayar: {', '.join(missing)}\n"
-            ".env.example dosyasını .env adıyla kopyalayıp doldur (README'ye bak)."
+            "run.bat'ı çalıştır: kurulum eksik bilgileri adım adım sorar."
         )
 
     try:
